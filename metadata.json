@@ -1,0 +1,6 @@
+{
+  "name": "Silva Rx",
+  "description": "Mobile-first pharmaceutical Rx submission PWA with doctor & product directory, duplicate photo hash detection, offline readiness, and complete Apps Script / GitHub Pages / PWABuilder kit generator.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

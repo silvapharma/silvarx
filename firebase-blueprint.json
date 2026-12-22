@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "Config": {
+      "title": "SilvaRxConfig",
+      "description": "Shared Apps Script and form runtime configuration matching Code.gs settings.",
+      "type": "object",
+      "properties": {
+        "sheetId": { "type": "string", "maxLength": 120, "description": "Google Sheet ID between /d/ and /edit." },
+        "sheetGid": { "type": "string", "maxLength": 32, "description": "Google Sheet tab gid." },
+        "folderId": { "type": "string", "maxLength": 120, "description": "Google Drive folder ID for Rx photos." },
+        "monthSubfolder": { "type": "boolean", "description": "Group photos into YYYY-MM subfolders." },
+        "blockDuplicatePhoto": { "type": "boolean", "description": "Reject exact duplicate photo SHA-256 hashes." },
+        "cameraOnly": { "type": "boolean", "description": "Restrict photo input to device camera capture." },
+        "sharePhotosByLink": { "type": "boolean", "description": "Keep false for patient privacy." },
+        "webAppUrl": { "type": "string", "maxLength": 300, "description": "Apps Script /exec deployment URL." },
+        "githubUsername": { "type": "string", "maxLength": 64, "description": "GitHub username for Pages wrapper." },
+        "repoName": { "type": "string", "maxLength": 80, "description": "GitHub Pages repository name." },
+        "packageId": { "type": "string", "maxLength": 100, "description": "Android TWA package ID." },
+        "appName": { "type": "string", "maxLength": 40, "description": "App display title." },
+        "categories": { "type": "array", "description": "Main physician category options (MBBS, DMF, RMP(PC))." },
+        "subCategories": { "type": "array", "description": "Optional MBBS sub-category options (max 30)." },
+        "defaultProducts": { "type": "array", "description": "Default product options (max 100)." },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "monthSubfolder", "blockDuplicatePhoto", "cameraOnly", "sharePhotosByLink", "categories", "updatedByUid", "updatedAt"]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Shared directory of doctors matching the Sheet Doctors tab with main and optional MBBS sub-category.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "nameLower": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "mainCategory": { "type": "string", "enum": ["MBBS", "DMF", "RMP(PC)"] },
+        "subCategory": { "type": "string", "maxLength": 60 },
+        "addedByMpo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "addedByCode": { "type": "string", "maxLength": 10, "pattern": "^[A-Z]{2}\\d{2}$" },
+        "addedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "addedDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "scope": { "type": "string", "enum": ["shared"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "nameLower", "category", "addedByMpo", "addedByUid", "addedDate", "scope", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Shared product list matching the optional Sheet Products tab.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "code": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "scope": { "type": "string", "enum": ["shared"] },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "active", "sortOrder", "scope", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "RxSubmission": {
+      "title": "RxSubmission",
+      "description": "Submitted prescription record with field team hierarchy (Zone, Manager, Officer Code, Role) and doctor main/sub category.",
+      "type": "object",
+      "properties": {
+        "mpoName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fieldCode": { "type": "string", "maxLength": 10, "pattern": "^[A-Z]{2}\\d{2}$" },
+        "zoneCode": { "type": "string", "maxLength": 4, "pattern": "^[A-Z]{2}$" },
+        "managerCode": { "type": "string", "maxLength": 10, "pattern": "^[A-Z]{2}\\d{2}$" },
+        "role": { "type": "string", "enum": ["mpo", "fm", "zm"] },
+        "doctorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "doctorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "mainCategory": { "type": "string", "enum": ["MBBS", "DMF", "RMP(PC)"] },
+        "subCategory": { "type": "string", "maxLength": 60 },
+        "rxDate": { "type": "string", "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "monthFolder": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "photoFileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "photoHash": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "photoDHash": { "type": "string", "maxLength": 16, "pattern": "^[a-f0-9]{16}$", "description": "64-bit perceptual dHash for detecting visually similar prescriptions." },
+        "photoSizeKb": { "type": "number" },
+        "photoMime": { "type": "string", "maxLength": 40 },
+        "products": { "type": "array", "description": "1 to 5 selected product names." },
+        "notes": { "type": "string", "maxLength": 400 },
+        "locationLat": { "type": "number", "description": "GPS latitude (-90 to 90)." },
+        "locationLng": { "type": "number", "description": "GPS longitude (-180 to 180)." },
+        "locationAccuracy": { "type": "number", "description": "GPS accuracy in meters." },
+        "locationText": { "type": "string", "maxLength": 160, "description": "Optional area or chamber location label." },
+        "aiStatus": { "type": "string", "enum": ["ok", "warning", "unverified"], "description": "Prescription authenticity & similarity check verdict." },
+        "aiFlags": { "type": "array", "description": "Warning flag codes (e.g. missing_header, missing_seal, missing_signature, similar_rx)." },
+        "aiNote": { "type": "string", "maxLength": 300, "description": "Concise verification note without patient PII." },
+        "aiIsPrescription": { "type": "boolean" },
+        "aiHasHeader": { "type": "boolean" },
+        "aiHasSeal": { "type": "boolean" },
+        "aiHasSignature": { "type": "boolean" },
+        "similarWarning": { "type": "boolean" },
+        "submittedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mpoName", "doctorName", "category", "rxDate", "monthFolder", "photoFileName", "photoHash", "photoSizeKb", "photoMime", "products", "submittedByUid", "createdAt", "updatedAt"]
+    },
+    "RxHash": {
+      "title": "RxHash",
+      "description": "Hidden RxHash lock record preventing duplicate photo submissions across devices.",
+      "type": "object",
+      "properties": {
+        "photoHash": { "type": "string", "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "monthFolder": { "type": "string", "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "photoFileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "submittedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["photoHash", "monthFolder", "photoFileName", "submittedByUid", "createdAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated private profile storing officer name, field code hierarchy, and email.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mpoName": { "type": "string", "maxLength": 80 },
+        "fieldCode": { "type": "string", "maxLength": 10, "pattern": "^[A-Z]{2}\\d{2}$" },
+        "zoneCode": { "type": "string", "maxLength": 4, "pattern": "^[A-Z]{2}$" },
+        "managerCode": { "type": "string", "maxLength": 10, "pattern": "^[A-Z]{2}\\d{2}$" },
+        "role": { "type": "string", "enum": ["mpo", "fm", "zm"] },
+        "phone": { "type": "string", "maxLength": 24, "description": "Officer phone number (auto-filled if provided by auth provider)." },
+        "photoUrl": { "type": "string", "maxLength": 500, "description": "HTTPS Google account profile photo URL." },
+        "territory": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mpoName", "updatedAt"]
+    },
+    "KitChecklist": {
+      "title": "KitChecklist",
+      "description": "Per-user progress through the Bengali Apps Script & GitHub Pages setup guide.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "checkedStepIds": { "type": "array", "description": "Up to 40 completed checklist step keys." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "checkedStepIds", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Admin role marker documents (server/console managed)."
+    },
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/Config" },
+      "description": "Shared Silva Rx Apps Script and form configuration."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/Doctor" },
+      "description": "Shared doctor directory synced across field team."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Shared product list for Rx Products 1-5 dropdowns."
+    },
+    "/rxSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/RxSubmission" },
+      "description": "Individual Rx submission metadata (owner or admin readable)."
+    },
+    "/rxHashes/{photoHash}": {
+      "schema": { "$ref": "#/entities/RxHash" },
+      "description": "Immutable SHA-256 photo hash locks for duplicate prevention."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "PII-isolated private field officer profile and code."
+    },
+    "/kitChecklists/{uid}": {
+      "schema": { "$ref": "#/entities/KitChecklist" },
+      "description": "Per-user deployment checklist state."
+    }
+  }
+}

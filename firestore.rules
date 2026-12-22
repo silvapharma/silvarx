@@ -1,0 +1,343 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidHash(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+    function isValidFieldCode(code) {
+      return code is string && code.size() == 4 && code.matches('^[A-Z]{2}\\d{2}$');
+    }
+    function isValidZoneCode(z) {
+      return z is string && z.size() == 2 && z.matches('^[A-Z]{2}$');
+    }
+    function isValidRole(r) {
+      return r is string && r in ['mpo', 'fm', 'zm'];
+    }
+    function isValidMainCategory(c) {
+      return c is string && c in ['MBBS', 'DMF', 'RMP(PC)'];
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'mailruhidhasan@gmail.com' ||
+        request.auth.token.email == 'silvautube@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+    function isValidMonthFolder(val) {
+      return val is string && val.size() == 7 && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    // Entity validation blueprints (called first on both create and update)
+    function isValidConfig(data) {
+      return data.keys().hasAll([
+          'appName', 'monthSubfolder', 'blockDuplicatePhoto',
+          'cameraOnly', 'sharePhotosByLink', 'categories',
+          'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sheetId', 'sheetGid', 'folderId', 'monthSubfolder',
+          'blockDuplicatePhoto', 'cameraOnly', 'sharePhotosByLink',
+          'webAppUrl', 'githubUsername', 'repoName', 'packageId',
+          'appName', 'categories', 'subCategories', 'defaultProducts',
+          'updatedByUid', 'updatedAt'
+        ]) &&
+        data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 40 &&
+        data.monthSubfolder is bool &&
+        data.blockDuplicatePhoto is bool &&
+        data.cameraOnly is bool &&
+        data.sharePhotosByLink is bool &&
+        data.categories is list && data.categories.size() >= 1 && data.categories.size() <= 20 &&
+        data.categories[0] is string &&
+        (!('subCategories' in data) || (data.subCategories is list && data.subCategories.size() <= 30 && (data.subCategories.size() == 0 || data.subCategories[0] is string))) &&
+        (!('defaultProducts' in data) || (data.defaultProducts is list && data.defaultProducts.size() <= 100 && (data.defaultProducts.size() == 0 || data.defaultProducts[0] is string))) &&
+        (!('sheetId' in data) || (data.sheetId is string && data.sheetId.size() <= 120)) &&
+        (!('sheetGid' in data) || (data.sheetGid is string && data.sheetGid.size() <= 32)) &&
+        (!('folderId' in data) || (data.folderId is string && data.folderId.size() <= 120)) &&
+        (!('webAppUrl' in data) || (data.webAppUrl is string && data.webAppUrl.size() <= 300)) &&
+        (!('githubUsername' in data) || (data.githubUsername is string && data.githubUsername.size() <= 64)) &&
+        (!('repoName' in data) || (data.repoName is string && data.repoName.size() <= 80)) &&
+        (!('packageId' in data) || (data.packageId is string && data.packageId.size() <= 100)) &&
+        data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidDoctor(data) {
+      return data.keys().hasAll([
+          'name', 'nameLower', 'category', 'addedByMpo',
+          'addedByUid', 'addedDate', 'scope', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'nameLower', 'category', 'mainCategory', 'subCategory',
+          'addedByMpo', 'addedByCode', 'addedByUid', 'addedDate', 'scope',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.nameLower is string && data.nameLower.size() >= 2 && data.nameLower.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        (!('mainCategory' in data) || isValidMainCategory(data.mainCategory)) &&
+        (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 60)) &&
+        data.addedByMpo is string && data.addedByMpo.size() >= 1 && data.addedByMpo.size() <= 80 &&
+        (!('addedByCode' in data) || (data.addedByCode == '' || isValidFieldCode(data.addedByCode))) &&
+        data.addedByUid is string && data.addedByUid.size() <= 128 && data.addedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidIsoDate(data.addedDate) &&
+        data.scope == 'shared' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'active', 'sortOrder', 'scope',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'code', 'active', 'sortOrder', 'scope',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('code' in data) || (data.code is string && data.code.size() <= 32)) &&
+        data.active is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.scope == 'shared' &&
+        data.createdByUid is string && data.createdByUid.size() <= 128 && data.createdByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRxSubmission(data) {
+      return data.keys().hasAll([
+          'mpoName', 'doctorName', 'category', 'rxDate',
+          'monthFolder', 'photoFileName', 'photoHash',
+          'photoSizeKb', 'photoMime', 'products',
+          'submittedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'mpoName', 'fieldCode', 'zoneCode', 'managerCode', 'role',
+          'doctorId', 'doctorName', 'category', 'mainCategory', 'subCategory',
+          'rxDate', 'monthFolder', 'photoFileName', 'photoHash', 'photoDHash',
+          'photoSizeKb', 'photoMime', 'products', 'notes',
+          'locationLat', 'locationLng', 'locationAccuracy', 'locationText',
+          'aiStatus', 'aiFlags', 'aiNote',
+          'aiIsPrescription', 'aiHasHeader', 'aiHasSeal', 'aiHasSignature',
+          'similarWarning',
+          'submittedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.mpoName is string && data.mpoName.size() >= 1 && data.mpoName.size() <= 80 &&
+        (!('fieldCode' in data) || isValidFieldCode(data.fieldCode)) &&
+        (!('zoneCode' in data) || isValidZoneCode(data.zoneCode)) &&
+        (!('managerCode' in data) || isValidFieldCode(data.managerCode)) &&
+        (!('role' in data) || isValidRole(data.role)) &&
+        (!('doctorId' in data) || (data.doctorId is string && data.doctorId.size() <= 128 && data.doctorId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        data.doctorName is string && data.doctorName.size() >= 2 && data.doctorName.size() <= 120 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        (!('mainCategory' in data) || isValidMainCategory(data.mainCategory)) &&
+        (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 60)) &&
+        isValidIsoDate(data.rxDate) &&
+        isValidMonthFolder(data.monthFolder) &&
+        data.photoFileName is string && data.photoFileName.size() >= 1 && data.photoFileName.size() <= 160 &&
+        isValidHash(data.photoHash) &&
+        (!('photoDHash' in data) || (data.photoDHash is string && data.photoDHash.size() == 16 && data.photoDHash.matches('^[a-f0-9]{16}$'))) &&
+        data.photoSizeKb is number && data.photoSizeKb >= 0 && data.photoSizeKb <= 25000 &&
+        data.photoMime is string && data.photoMime.size() >= 1 && data.photoMime.size() <= 40 &&
+        data.products is list && data.products.size() >= 1 && data.products.size() <= 5 &&
+        data.products[0] is string &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 400)) &&
+        (!('locationLat' in data) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90)) &&
+        (!('locationLng' in data) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180)) &&
+        (!('locationAccuracy' in data) || (data.locationAccuracy is number && data.locationAccuracy >= 0 && data.locationAccuracy <= 100000)) &&
+        (!('locationText' in data) || (data.locationText is string && data.locationText.size() <= 160)) &&
+        (!('aiStatus' in data) || (data.aiStatus is string && data.aiStatus in ['ok', 'warning', 'unverified'])) &&
+        (!('aiFlags' in data) || (data.aiFlags is list && data.aiFlags.size() <= 10 && (data.aiFlags.size() == 0 || data.aiFlags[0] is string))) &&
+        (!('aiNote' in data) || (data.aiNote is string && data.aiNote.size() <= 300)) &&
+        (!('aiIsPrescription' in data) || data.aiIsPrescription is bool) &&
+        (!('aiHasHeader' in data) || data.aiHasHeader is bool) &&
+        (!('aiHasSeal' in data) || data.aiHasSeal is bool) &&
+        (!('aiHasSignature' in data) || data.aiHasSignature is bool) &&
+        (!('similarWarning' in data) || data.similarWarning is bool) &&
+        data.submittedByUid is string && data.submittedByUid.size() <= 128 && data.submittedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRxHash(data, hashId) {
+      return data.keys().hasAll([
+          'photoHash', 'monthFolder', 'photoFileName',
+          'submittedByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'photoHash', 'monthFolder', 'photoFileName',
+          'submittedByUid', 'createdAt'
+        ]) &&
+        isValidHash(hashId) &&
+        data.photoHash == hashId &&
+        isValidMonthFolder(data.monthFolder) &&
+        data.photoFileName is string && data.photoFileName.size() >= 1 && data.photoFileName.size() <= 160 &&
+        data.submittedByUid == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidPrivateProfile(data, uid) {
+      return data.keys().hasAll(['ownerId', 'mpoName', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'mpoName', 'fieldCode', 'zoneCode', 'managerCode', 'role', 'phone', 'photoUrl', 'territory', 'email', 'updatedAt']) &&
+        data.ownerId == uid &&
+        data.mpoName is string && data.mpoName.size() <= 80 &&
+        (!('fieldCode' in data) || (data.fieldCode == '' || isValidFieldCode(data.fieldCode))) &&
+        (!('zoneCode' in data) || (data.zoneCode == '' || isValidZoneCode(data.zoneCode))) &&
+        (!('managerCode' in data) || (data.managerCode == '' || isValidFieldCode(data.managerCode))) &&
+        (!('role' in data) || isValidRole(data.role)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 24)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500 && (data.photoUrl == '' || data.photoUrl.matches('^https://.*')))) &&
+        (!('territory' in data) || (data.territory is string && data.territory.size() <= 80)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidKitChecklist(data, uid) {
+      return data.keys().hasAll(['ownerId', 'checkedStepIds', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'checkedStepIds', 'updatedAt']) &&
+        data.ownerId == uid &&
+        data.checkedStepIds is list && data.checkedStepIds.size() <= 40 &&
+        (data.checkedStepIds.size() == 0 || data.checkedStepIds[0] is string) &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // Admins (read-only from clients; console/backend managed)
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (uid == request.auth.uid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Shared configuration (Code.gs settings)
+    match /config/{configId} {
+      allow get: if isVerifiedUser() && isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(configId) && isValidConfig(incoming());
+      allow update: if isAdmin() && isValidId(configId) && isValidConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Shared Doctor directory (Sheet Doctors tab)
+    match /doctors/{doctorId} {
+      allow get: if isVerifiedUser() && isValidId(doctorId);
+      allow list: if isVerifiedUser() && resource.data.scope == 'shared';
+      allow create: if isVerifiedUser() && isValidId(doctorId) &&
+        isValidDoctor(incoming()) &&
+        incoming().addedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(doctorId) &&
+        isValidDoctor(incoming()) &&
+        incoming().addedByUid == existing().addedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameLower', 'category', 'mainCategory', 'subCategory', 'updatedAt']) &&
+        (existing().addedByUid == request.auth.uid || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(doctorId) &&
+        (existing().addedByUid == request.auth.uid || isAdmin());
+    }
+
+    // Shared Product catalog (Sheet Products tab)
+    match /products/{productId} {
+      allow get: if isVerifiedUser() && isValidId(productId);
+      allow list: if isVerifiedUser() && resource.data.scope == 'shared';
+      allow create: if isAdmin() && isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'active', 'sortOrder', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Rx Submissions (owner or admin only)
+    match /rxSubmissions/{submissionId} {
+      allow get: if isVerifiedUser() && isValidId(submissionId) &&
+        (existing().submittedByUid == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() &&
+        (resource.data.submittedByUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(submissionId) &&
+        isValidRxSubmission(incoming()) &&
+        incoming().submittedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/rxHashes/$(incoming().photoHash));
+      allow update: if isVerifiedUser() && isValidId(submissionId) &&
+        isValidRxSubmission(incoming()) &&
+        incoming().submittedByUid == existing().submittedByUid &&
+        incoming().photoHash == existing().photoHash &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['products', 'notes', 'category', 'mainCategory', 'subCategory', 'updatedAt']) &&
+        (existing().submittedByUid == request.auth.uid || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(submissionId) &&
+        (existing().submittedByUid == request.auth.uid || isAdmin());
+    }
+
+    // Hidden RxHash duplicate lock registry (no list scraping, immutable)
+    match /rxHashes/{photoHash} {
+      allow get: if isVerifiedUser() && isValidHash(photoHash);
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidRxHash(incoming(), photoHash);
+      allow update: if false;
+      allow delete: if isAdmin() && isValidHash(photoHash);
+    }
+
+    // PII-isolated private field officer profile
+    match /users/{uid}/private/{docId} {
+      allow get: if isVerifiedUser() && isValidId(uid) && isValidId(docId) &&
+        (uid == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidId(docId) &&
+        uid == request.auth.uid && isValidPrivateProfile(incoming(), uid);
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidId(docId) &&
+        uid == request.auth.uid &&
+        isValidPrivateProfile(incoming(), uid) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['mpoName', 'fieldCode', 'zoneCode', 'managerCode', 'role', 'phone', 'photoUrl', 'territory', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Per-user deployment checklist state
+    match /kitChecklists/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && uid == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(uid) &&
+        uid == request.auth.uid && isValidKitChecklist(incoming(), uid);
+      allow update: if isVerifiedUser() && isValidId(uid) &&
+        uid == request.auth.uid &&
+        isValidKitChecklist(incoming(), uid) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['checkedStepIds', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}
